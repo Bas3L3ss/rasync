@@ -1,25 +1,13 @@
-use std::sync::mpsc;
-use std::thread;
-use std::time::Duration;
+use rasync::{ block_on, tests::page_title };
 
 fn main() {
-    let (tx, rx) = mpsc::channel();
+    let args: Vec<String> = std::env::args().collect();
 
-    thread::spawn(move || {
-        let vals = vec![
-            String::from("hi"),
-            String::from("from"),
-            String::from("the"),
-            String::from("thread")
-        ];
-
-        for val in vals {
-            tx.send(val).unwrap();
-            thread::sleep(Duration::from_secs(1));
+    block_on(async {
+        let url = &args[1];
+        match page_title(url).await {
+            Some(title) => println!("The title for {url} was {title}"),
+            None => println!("{url} had no title"),
         }
-    });
-
-    for received in rx {
-        println!("Got: {received}");
-    }
+    })
 }
