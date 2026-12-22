@@ -1,13 +1,20 @@
-use rasync::{ block_on, tests::page_title };
+use rasync::runtime::Runtime;
 
 fn main() {
-    let args: Vec<String> = std::env::args().collect();
+    let rt = Runtime::new();
+    let handle = rt.handle();
 
-    block_on(async {
-        let url = &args[1];
-        match page_title(url).await {
-            Some(title) => println!("The title for {url} was {title}"),
-            None => println!("{url} had no title"),
-        }
-    })
+    println!("start");
+    let res = rt.block_on(async move {
+        let handle1 = handle.spawn(async {
+            println!("gi");
+            42
+        });
+
+        let ans = handle1.await;
+        println!("{ans}");
+        ans
+    });
+
+    println!("end : {res}");
 }
