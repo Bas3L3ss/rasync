@@ -1,12 +1,20 @@
-use rasync::{ block_on, spawn };
+use rasync::runtime::Runtime;
 
 fn main() {
-    block_on(async {
-        let task_a = spawn(async { 10 });
+    let rt = Runtime::new();
+    let handle = rt.handle();
 
-        let task_b = spawn(async { 20 });
+    println!("start");
+    let res = rt.block_on(async move {
+        let handle1 = handle.spawn(async {
+            println!("gi");
+            42
+        });
 
-        // let result_a = task_a.await;
-        // let result_b = task_b.await;
+        let ans = handle1.await;
+        println!("{ans}");
+        ans
     });
+
+    println!("end : {res}");
 }

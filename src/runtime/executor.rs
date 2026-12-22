@@ -1,6 +1,6 @@
 use std::{ sync::{ Arc, mpsc::{ Receiver, Sender } }, task::{ Context, Waker } };
 
-use crate::runtime::task::{ State, Task };
+use crate::runtime::task::{ SharedState, Task };
 
 pub struct Executor {
     task_queue: Receiver<Arc<Task>>,
@@ -18,13 +18,12 @@ impl Executor {
     ) -> F::Output
         where F::Output: Send + 'static
     {
-        let future: F = future;
-        let state = Arc::new(State::new());
+        let state = Arc::new(SharedState::new());
         let _ = task_sender.send(Arc::new(Task::new(future, task_sender.clone(), state.clone())));
 
         loop {
-            if let Some(out) = state.take() {
-                return out;
+            if let Some(output) = state.take() {
+                return output;
             }
 
             match self.task_queue.recv() {

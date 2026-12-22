@@ -1,24 +1,56 @@
 use std::{
     pin::Pin,
     sync::{ Arc, Mutex, atomic::{ AtomicBool, Ordering }, mpsc::Sender },
-    task::{ Context, Poll, Wake },
+    task::{ Context, Poll, Wake, Waker },
 };
 
 pub type TaskFuture = Mutex<Option<Pin<Box<dyn Future<Output = ()> + Send>>>>;
 
-pub struct State<T> {
-    value: Mutex<Option<T>>,
+pub struct SharedState<T> {
+    inner: Mutex<InnerSharedState<T>>,
 }
-impl<T: Send + 'static> State<T> {
+
+pub struct InnerSharedState<T> {
+    value: Option<T>,
+    waker: Option<Waker>,
+}
+
+impl<T> SharedState<T> {
     pub fn new() -> Self {
-        Self { value: Mutex::new(None) }
+        Self {
+            inner: Mutex::new(InnerSharedState {
+                value: None,
+                waker: None,
+            }),
+        }
     }
+
     pub fn set(&self, value: T) {
-        *self.value.lock().unwrap() = Some(value);
+        let waker = {
+            let mut inner = self.inner.lock().unwrap();
+
+            inner.value = Some(value);
+            inner.waker.take()
+        };
+
+        if let Some(waker) = waker {
+            waker.wake();
+        }
     }
 
     pub fn take(&self) -> Option<T> {
-        self.value.lock().unwrap().take()
+        self.inner.lock().unwrap().value.take()
+    }
+
+    pub fn poll(&self, ctx: &mut Context<'_>) -> Poll<T> {
+        let mut inner = self.inner.lock().unwrap();
+
+        if let Some(value) = inner.value.take() {
+            Poll::Ready(value)
+        } else {
+            inner.waker = Some(ctx.waker().clone());
+            Poll::Pending
+        }
     }
 }
 
@@ -28,7 +60,7 @@ pub struct Task {
     scheduled: AtomicBool,
 }
 impl Task {
-    pub fn new<F, T>(future: F, tx: Sender<Arc<Task>>, state: Arc<State<T>>) -> Self
+    pub fn new<F, T>(future: F, tx: Sender<Arc<Task>>, state: Arc<SharedState<T>>) -> Self
         where F: Future<Output = T> + Send + 'static, T: Send + 'static
     {
         let wrapped_future = async move {
