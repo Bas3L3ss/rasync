@@ -1,20 +1,12 @@
-use rasync::runtime::Runtime;
+use rasync::main;
 
-fn main() {
-    let rt = Runtime::new();
-    let handle = rt.handle();
-
-    println!("start");
-    let res = rt.block_on(async move {
-        let handle1 = handle.spawn(async {
-            println!("gi");
-            42
-        });
-
-        let ans = handle1.await;
-        println!("{ans}");
-        ans
+#[main]
+async fn main() {
+    let handle1 = spawn!(async {
+        println!("gi");
+        42
     });
 
-    println!("end : {res}");
+    let ans = handle1.await;
+    println!("{ans}");
 }

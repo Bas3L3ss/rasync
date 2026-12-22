@@ -4,5 +4,4 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-scraper = "0.29"
-reqwest = "0.13.5"
+rasync-macros = { path = "./rasync-macros" }
