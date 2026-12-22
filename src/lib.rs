@@ -13,6 +13,7 @@ pub fn spawn<F>(future: F) -> JoinHandle<F::Output>
 {
     unimplemented!()
 }
+
 pub fn block_on<F: Future>(future: F) -> F::Output {
     let rt = Runtime::new();
     rt.block_on(future)

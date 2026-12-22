@@ -1,15 +1,16 @@
-use rasync::block_on;
-
 fn main() {
-    let result1 = block_on(async {
-        println!("Task A started");
-        10
-    });
+    // block_on(async {
+    //     let task_a = spawn(async {
+    //         do_something_a().await;
+    //         10
+    //     });
 
-    let result2 = block_on(async {
-        println!("Task B started");
-        20
-    });
+    //     let task_b = spawn(async {
+    //         do_something_b().await;
+    //         20
+    //     });
 
-    println!("Results: {result1}, {result2}");
+    //     let result_a = task_a.await;
+    //     let result_b = task_b.await;
+    // });
 }

@@ -4,7 +4,9 @@ use runtime_waker::*;
 mod executor;
 use executor::*;
 
-use std::{ sync::Arc, task::{ Context, Poll, Waker }, thread };
+mod task;
+
+use std::{ sync::Arc, task::{ Context, Waker }, thread };
 
 pub struct Runtime {
     executor: Executor,
