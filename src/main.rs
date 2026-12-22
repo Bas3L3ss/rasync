@@ -1,13 +1,15 @@
-use rasync::{ block_on, tests::page_title };
+use rasync::block_on;
 
 fn main() {
-    let args: Vec<String> = std::env::args().collect();
+    let result1 = block_on(async {
+        println!("Task A started");
+        10
+    });
 
-    block_on(async {
-        let url = &args[1];
-        match page_title(url).await {
-            Some(title) => println!("The title for {url} was {title}"),
-            None => println!("{url} had no title"),
-        }
-    })
+    let result2 = block_on(async {
+        println!("Task B started");
+        20
+    });
+
+    println!("Results: {result1}, {result2}");
 }
