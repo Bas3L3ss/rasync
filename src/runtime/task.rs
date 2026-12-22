@@ -4,7 +4,23 @@ use std::{
     task::{ Context, Poll, Wake },
 };
 
-type TaskFuture = Mutex<Option<Pin<Box<dyn Future<Output = ()> + Send>>>>;
+pub type TaskFuture = Mutex<Option<Pin<Box<dyn Future<Output = ()> + Send>>>>;
+
+pub struct State<T> {
+    value: Mutex<Option<T>>,
+}
+impl<T: Send + 'static> State<T> {
+    pub fn new() -> Self {
+        Self { value: Mutex::new(None) }
+    }
+    pub fn set(&self, value: T) {
+        *self.value.lock().unwrap() = Some(value);
+    }
+
+    pub fn take(&self) -> Option<T> {
+        self.value.lock().unwrap().take()
+    }
+}
 
 pub struct Task {
     future: TaskFuture,
@@ -12,12 +28,20 @@ pub struct Task {
     scheduled: AtomicBool,
 }
 impl Task {
-    pub fn new<F>(future: F, tx: Sender<Arc<Task>>) -> Self
-        where F: Future<Output = ()> + Send + 'static
+    pub fn new<F, T>(future: F, tx: Sender<Arc<Task>>, state: Arc<State<T>>) -> Self
+        where F: Future<Output = T> + Send + 'static, T: Send + 'static
     {
-        let future: TaskFuture = Mutex::new(Some(Box::pin(future)));
+        let wrapped_future = async move {
+            let output = future.await;
+            state.set(output);
+        };
+        let future: TaskFuture = Mutex::new(Some(Box::pin(wrapped_future)));
 
         Self { future, task_sender: tx, scheduled: AtomicBool::new(false) }
+    }
+
+    pub fn set_scheduled(&self, val: bool) {
+        self.scheduled.store(val, Ordering::Relaxed);
     }
 
     pub fn poll(&self, ctx: &mut Context<'_>) {

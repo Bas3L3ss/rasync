@@ -1,22 +1,40 @@
-use std::{ future::Future, pin::Pin, task::{ Context, Poll }, thread };
+use std::{ sync::{ Arc, mpsc::{ Receiver, Sender } }, task::{ Context, Waker } };
 
-pub struct Executor {}
+use crate::runtime::task::{ State, Task };
+
+pub struct Executor {
+    task_queue: Receiver<Arc<Task>>,
+}
 
 impl Executor {
-    pub fn new() -> Self {
-        Self {}
+    pub fn new(rx: Receiver<Arc<Task>>) -> Self {
+        Self { task_queue: rx }
     }
 
-    pub fn run<F: Future>(&self, mut future: Pin<Box<F>>, ctx: &mut Context) -> F::Output {
-        loop {
-            match future.as_mut().poll(ctx) {
-                Poll::Ready(output) => {
-                    return output;
-                }
+    pub fn run<F: Future + Send + 'static>(
+        &self,
+        future: F,
+        task_sender: &Sender<Arc<Task>>
+    ) -> F::Output
+        where F::Output: Send + 'static
+    {
+        let future: F = future;
+        let state = Arc::new(State::new());
+        let _ = task_sender.send(Arc::new(Task::new(future, task_sender.clone(), state.clone())));
 
-                Poll::Pending => {
-                    thread::park();
+        loop {
+            if let Some(out) = state.take() {
+                return out;
+            }
+
+            match self.task_queue.recv() {
+                Ok(task) => {
+                    let waker = Waker::from(task.clone());
+                    let mut ctx = Context::from_waker(&waker);
+                    task.set_scheduled(false);
+                    task.poll(&mut ctx);
                 }
+                Err(_) => panic!("Task channel disconnected"),
             }
         }
     }

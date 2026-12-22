@@ -14,7 +14,7 @@ pub fn spawn<F>(future: F) -> JoinHandle<F::Output>
     unimplemented!()
 }
 
-pub fn block_on<F: Future>(future: F) -> F::Output {
+pub fn block_on<F: Future + Send + 'static>(future: F) -> F::Output where F::Output: Send + 'static {
     let rt = Runtime::new();
     rt.block_on(future)
 }
