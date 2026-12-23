@@ -5,3 +5,4 @@ edition = "2024"
 
 [dependencies]
 rasync-macros = { path = "./rasync-macros" }
+uuid = { version = "1.29.3", features = ["v4"] }
