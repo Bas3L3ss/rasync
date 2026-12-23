@@ -7,7 +7,6 @@ pub mod sleep;
 pub use sleep::*;
 
 pub mod yield_now;
-use uuid::Uuid;
 pub use yield_now::*;
 
 pub mod handles;
@@ -16,11 +15,7 @@ pub use handles::*;
 pub mod timer;
 pub use timer::*;
 
-use std::{
-    sync::{ Arc, atomic::{ AtomicBool, Ordering }, mpsc::{ Sender, channel } },
-    thread,
-    time::{ Duration, Instant },
-};
+use std::{ sync::{ Arc, mpsc::{ Sender, channel } }, thread, time::{ Duration } };
 
 use crate::runtime::task::Task;
 

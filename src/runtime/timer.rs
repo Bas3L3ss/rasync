@@ -1,7 +1,7 @@
 use std::{
     cmp::Ordering,
     collections::BinaryHeap,
-    sync::{ Arc, Condvar, Mutex, atomic::AtomicBool },
+    sync::{ Condvar, Mutex },
     task::Waker,
     time::Instant,
 };
