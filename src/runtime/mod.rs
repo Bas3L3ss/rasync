@@ -3,6 +3,9 @@ use executor::*;
 
 mod task;
 
+pub mod sleep;
+pub use sleep::*;
+
 pub mod yield_now;
 pub use yield_now::*;
 

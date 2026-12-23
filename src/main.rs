@@ -1,6 +1,6 @@
-use std::{ sync::Arc, thread, time::Duration };
+use std::{ sync::Arc, time::Duration };
 
-use rasync::runtime::{ Runtime, yield_now };
+use rasync::runtime::{ Runtime, sleep };
 
 fn main() {
     let rt = Runtime::new();
@@ -8,36 +8,28 @@ fn main() {
     let handle = Arc::new(rt.handle());
 
     rt.block_on(async move {
-        let t_expensive = handle.spawn(async {
-            dbg!("Start expensive");
+        let t1 = handle.spawn(async {
+            println!("Start expensive");
 
-            thread::sleep(Duration::from_secs(2));
-            dbg!("Done expensive 1");
-            yield_now().await;
+            sleep(Duration::from_secs(2)).await;
+            println!("Done expensive 1");
 
-            thread::sleep(Duration::from_secs(2));
-            dbg!("Done expensive 2");
-            yield_now().await;
+            sleep(Duration::from_secs(2)).await;
+            println!("Done expensive 2");
 
-            thread::sleep(Duration::from_secs(2));
-            dbg!("Done expensive 3");
-            yield_now().await;
-
-            dbg!("End expensive");
-
-            32
-        });
-        let t_cheap = handle.spawn(async {
-            dbg!("Start cheap");
-
-            thread::sleep(Duration::from_millis(1));
-
-            dbg!("End cheap");
-
-            43
+            sleep(Duration::from_secs(2)).await;
+            println!("End expensive");
         });
 
-        let expensive = t_expensive.await;
-        let cheap = t_cheap.await;
+        let t2 = handle.spawn(async {
+            println!("Start cheap");
+
+            sleep(Duration::from_millis(1)).await;
+
+            println!("End cheap");
+        });
+
+        t1.await;
+        t2.await;
     })
 }
