@@ -3,6 +3,9 @@ use executor::*;
 
 mod task;
 
+pub mod yield_now;
+pub use yield_now::*;
+
 pub mod handles;
 pub use handles::*;
 
@@ -35,16 +38,7 @@ impl Runtime {
         self.executor.run(future, &self.task_sender)
     }
 
-    pub fn spawn<F: Future + Send + 'static>(&self, future: F) -> F::Output
-        where F::Output: Send + 'static
-    {
-        unimplemented!()
-    }
-
-    pub fn sleep(&self) {
-        unimplemented!()
-    }
-    pub fn yield_now<F: Future>(&self) -> F::Output {
+    pub fn sleep(&self, period: u64) {
         unimplemented!()
     }
 }

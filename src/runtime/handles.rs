@@ -1,6 +1,6 @@
 use std::{ pin::Pin, sync::{ Arc, mpsc::Sender }, task::{ Context, Poll } };
 
-use crate::runtime::task::{ SharedState, Task };
+use crate::runtime::{ task::{ SharedState, Task } };
 
 pub struct JoinHandle<T> {
     state: Arc<SharedState<T>>,
