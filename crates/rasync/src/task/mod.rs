@@ -1,3 +1,6 @@
+pub mod task_handle;
+pub use task_handle::*;
+
 use std::{
     pin::Pin,
     sync::{ Arc, Mutex, atomic::{ AtomicBool, Ordering }, mpsc::Sender },

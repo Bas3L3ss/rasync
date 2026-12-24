@@ -1,6 +1,6 @@
 use std::{ sync::{ Arc, Mutex, mpsc::{ Receiver, Sender } }, task::{ Context, Waker } };
 
-use crate::runtime::task::{ SharedState, Task };
+use crate::task::{ SharedState, Task };
 
 pub struct Executor {
     task_queue: Mutex<Receiver<Arc<Task>>>,

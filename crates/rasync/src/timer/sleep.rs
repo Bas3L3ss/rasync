@@ -2,7 +2,7 @@ use std::{ pin::Pin, sync::{ Arc }, task::{ Context, Poll }, time::{ Duration, I
 
 use uuid::Uuid;
 
-use crate::runtime::Timer;
+use crate::timer::Timer;
 
 pub struct Sleep {
     id: Uuid,
