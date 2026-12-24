@@ -25,7 +25,7 @@ impl<T> SharedState<T> {
         }
     }
 
-    pub fn set(&self, value: T) {
+    pub fn complete(&self, value: T) {
         {
             let mut inner = self.inner.lock().unwrap();
 

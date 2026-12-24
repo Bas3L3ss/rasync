@@ -21,6 +21,7 @@ pub struct Task {
     scheduled: AtomicBool,
     status: Arc<AtomicU8>,
     join_waker: Arc<Mutex<Option<Waker>>>,
+    polling: Mutex<()>,
 }
 impl Task {
     pub fn new<F, T>(future: F, tx: Sender<Arc<Task>>, state: Arc<SharedState<T>>) -> Self
@@ -29,7 +30,7 @@ impl Task {
         let cloned_state = state.clone();
         let wrapped_future = async move {
             let output = future.await;
-            cloned_state.set(output);
+            cloned_state.complete(output);
         };
         let future: TaskFuture = Mutex::new(Some(Box::pin(wrapped_future)));
 
@@ -39,6 +40,7 @@ impl Task {
             scheduled: AtomicBool::new(false),
             status: state.status.clone(),
             join_waker: state.join_waker(),
+            polling: Mutex::new(()),
         }
     }
 
@@ -62,6 +64,8 @@ impl Task {
     }
 
     pub fn poll(&self, ctx: &mut Context<'_>) {
+        let _poll_guard = self.polling.lock().unwrap();
+
         match self.status() {
             Status::CancelledRequested => {
                 self.future.lock().unwrap().take();
@@ -97,9 +101,7 @@ impl Task {
         }
 
         match result {
-            Poll::Ready(()) => {
-                self.set_status(Status::Finished);
-            }
+            Poll::Ready(()) => {}
             Poll::Pending => {
                 *self.future.lock().unwrap() = Some(future);
             }
