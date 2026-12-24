@@ -1,5 +1,3 @@
 /target
+**/target
 cmd.txt
-/rasync-macros/target
-/rasync/target
-/rasync/Cargo.lock

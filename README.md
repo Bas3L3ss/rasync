@@ -137,42 +137,47 @@ Linux `epoll` and the way Tokio uses Mio are useful topics when exploring this p
 The following illustrates the current runtime model. The timer is obtained from the runtime and shared with sleeping futures.
 
 ```rust
-use std::{ sync::Arc, time::Duration };
+use std::time::Duration;
 
-use rasync::{ runtime::{ Runtime, sleep, yield_now }, wait };
+use rasync::{ rasync, runtime::Runtime, wait };
 
+#[rasync]
 fn main() {
     let rt = Runtime::new();
 
-    let handle = Arc::new(rt.handle());
+    block_on!(rt, {
+        sleep!(Duration::from_secs(1)).await;
 
-    let timer_cloned = rt.timer().clone();
-
-    rt.block_on(async move {
-        sleep(Duration::from_secs(1), timer_cloned.clone()).await;
-
-        let timer_clone = timer_cloned.clone();
-        let t1 = handle.spawn(async move {
+        let t1 = spawn!({
             println!("Start expensive");
 
             wait(Duration::from_secs(3));
+
             println!("Done expensive 1");
 
-            yield_now().await;
+            yield_now!().await;
 
-            sleep(Duration::from_secs(1), timer_clone.clone()).await;
-            println!("Done async expensive 2");
-            sleep(Duration::from_secs(1), timer_clone.clone()).await;
+            sleep!(Duration::from_secs(1)).await;
+
+            let t3 = spawn!({
+                println!("Nested task");
+
+                sleep!(Duration::from_secs(1)).await;
+
+                yield_now!().await;
+
+                println!("Nested task completed");
+            });
+
+            t3.await;
 
             println!("End expensive");
         });
 
-        let timer_clone2 = timer_cloned.clone();
-
-        let t2 = handle.spawn(async move {
+        let t2 = spawn!({
             println!("Start cheap");
 
-            sleep(Duration::from_millis(1), timer_clone2.clone()).await;
+            sleep!(Duration::from_millis(1)).await;
 
             println!("End cheap");
         });
@@ -181,7 +186,6 @@ fn main() {
         t2.await;
     });
 }
-
 ```
 
 The exact public API may evolve as the runtime's ownership and ergonomics are refined.

@@ -1,0 +1,12 @@
+[package]
+name = "rasync"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+rasync-macros = { workspace = true }
+uuid = { workspace = true }
+
+[[example]]
+name = "basic"
+path = "./examples/basic.rs"

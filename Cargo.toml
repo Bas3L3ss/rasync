@@ -1,8 +1,19 @@
-[package]
-name = "rasync"
+[workspace]
+resolver = "2"
+members = [
+    "crates/rasync",
+    "crates/rasync-macros",
+]
+default-members = ["crates/rasync"]
+
+[workspace.package]
 version = "0.1.0"
 edition = "2024"
 
-[dependencies]
-rasync-macros = { path = "./rasync-macros" }
+[workspace.dependencies]
+rasync = { path = "crates/rasync" }
+rasync-macros = { path = "crates/rasync-macros" }
 uuid = { version = "1.29.3", features = ["v4"] }
+syn = { version = "3", features = ["full", "visit-mut"] }
+quote = "1"
+proc-macro2 = "1"
