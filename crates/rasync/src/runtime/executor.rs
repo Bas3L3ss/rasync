@@ -1,6 +1,6 @@
 use std::{ sync::{ Arc, Mutex, mpsc::{ Receiver, Sender } }, task::{ Context, Waker } };
 
-use crate::runtime::task::{ SharedState, Task };
+use crate::{ task::{ SharedState, Task } };
 
 pub struct Executor {
     task_queue: Mutex<Receiver<Arc<Task>>>,
@@ -19,7 +19,8 @@ impl Executor {
         where F::Output: Send + 'static
     {
         let state = Arc::new(SharedState::new());
-        let _ = task_sender.send(Arc::new(Task::new(future, task_sender.clone(), state.clone())));
+        let executor_task = Arc::new(Task::new(future, task_sender.clone(), state.clone()));
+        let _ = task_sender.send(executor_task);
 
         loop {
             if let Some(output) = state.take() {

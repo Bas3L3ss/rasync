@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{ time::Duration };
 
 use rasync::runtime::Runtime;
 
@@ -11,10 +11,14 @@ fn main() {
         let t1 = handle.spawn(async move { println!("cheap") });
 
         let t2 = handle.spawn(async move {
-            handleclone.sleep(Duration::from_secs(500)).await;
+            handleclone.sleep(Duration::from_secs(2)).await;
+            42
         });
 
+        t2.cancel();
+
         t1.await;
-        t2.await;
+
+        dbg!(t2.await);
     });
 }

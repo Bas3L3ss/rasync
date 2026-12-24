@@ -1,26 +1,15 @@
 mod executor;
 use executor::*;
 
-mod task;
-
-pub mod sleep;
-pub use sleep::*;
-
 pub mod yield_now;
 pub use yield_now::*;
-
-pub mod task_handle;
-pub use task_handle::*;
-
-pub mod timer;
-pub use timer::*;
 
 pub mod rt_handle;
 pub use rt_handle::*;
 
 use std::{ sync::{ Arc, mpsc::{ Sender, channel } }, thread };
 
-use crate::runtime::task::{ Task };
+use crate::{ task::Task, timer::Timer };
 
 pub struct Runtime {
     executor: Executor,
