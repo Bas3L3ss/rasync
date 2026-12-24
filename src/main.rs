@@ -1,6 +1,6 @@
 use std::{ sync::Arc, time::Duration };
 
-use rasync::runtime::{ Runtime, sleep };
+use rasync::{ runtime::{ Runtime, sleep, yield_now }, wait };
 
 fn main() {
     let rt = Runtime::new();
@@ -11,17 +11,19 @@ fn main() {
 
     rt.block_on(async move {
         sleep(Duration::from_secs(1), timer_cloned.clone()).await;
+
         let timer_clone = timer_cloned.clone();
         let t1 = handle.spawn(async move {
             println!("Start expensive");
 
-            sleep(Duration::from_secs(1), timer_clone.clone()).await;
+            wait(Duration::from_secs(3));
             println!("Done expensive 1");
 
+            yield_now().await;
+
             sleep(Duration::from_secs(1), timer_clone.clone()).await;
-            println!("Done expensive 2");
+            println!("Done async expensive 2");
             sleep(Duration::from_secs(1), timer_clone.clone()).await;
-            println!("Done expensive 3");
 
             println!("End expensive");
         });

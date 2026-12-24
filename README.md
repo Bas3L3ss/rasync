@@ -1,361 +1,241 @@
 # rasync
 
-A minimal asynchronous runtime written in Rust, built from scratch to understand async execution, task scheduling, and runtime architecture.
+A minimal asynchronous runtime written from scratch in Rust to explore async execution, task scheduling, timers, and runtime architecture.
 
-`rasync` is a learning-oriented project inspired by runtimes such as [Tokio](https://tokio.rs/) and [Node.js](https://nodejs.org/). Its purpose is to explore how asynchronous programs execute, how tasks cooperate, how suspended operations resume, and how runtimes interact with the operating system.
+`rasync` is a learning-oriented project inspired by runtimes such as [Tokio](https://tokio.rs/) and [Node.js](https://nodejs.org/). Its purpose is to understand how asynchronous programs execute, how suspended tasks resume, and how a runtime coordinates work.
 
-The initial goal is to build a functional, single-threaded async runtime in **one week**, prioritizing architectural understanding over production readiness.
+## Current status
+
+`rasync` currently has a working minimal async runtime with:
+
+- A custom executor that polls asynchronous tasks.
+- Task spawning through a runtime handle.
+- A ready-task queue used to schedule tasks for polling.
+- Custom task `Waker` support.
+- `block_on()` for driving a top-level future to completion.
+- `yield_now()` for cooperative task scheduling.
+- Asynchronous `sleep()` backed by a timer service.
+- A dedicated timer thread that tracks deadlines and wakes sleeping tasks.
+- Timer shutdown when `block_on()` finishes.
+
+The executor polls tasks on the thread calling `block_on()`. The timer runs on a separate operating-system thread. Sleeping tasks therefore do not block the executor from polling other ready tasks.
+
+`block_on()` consumes the `Runtime`, so a runtime instance is intended to be used for one top-level execution.
 
 ## Goals
 
-The primary goal is to understand the internal mechanisms behind asynchronous runtimes by implementing their core components.
+The project is primarily intended to develop a practical understanding of:
 
-Specifically:
-
-- Understand Rust's `Future` execution model and state machines.
-- Implement a custom executor that polls futures.
-- Understand task scheduling and cooperative concurrency.
-- Implement a task system with custom `Waker` support.
-- Build a ready queue for scheduling executable tasks.
-- Implement asynchronous timers without blocking executor threads.
-- Understand how asynchronous operations interact with operating system events.
-- Explore the architectural similarities and differences between Tokio and Node.js.
+- Rust's `Future`, `Poll`, `Context`, and `Waker` model.
+- How `async` functions are represented as state machines.
+- Pinning and the requirements of polling futures.
+- Task ownership, scheduling, and lifecycle.
+- Cooperative concurrency on a single executor thread.
+- Timer registration, deadline tracking, and task wakeups.
+- The boundary between an async runtime and operating-system facilities.
+- The architectural similarities and differences between Tokio and Node.js.
 
 ## Non-goals
 
-This project does not aim to become a production-ready alternative to Tokio.
+`rasync` is an educational implementation, not a production-ready alternative to Tokio.
 
-The following features are outside the initial scope:
+It does not currently aim to provide:
 
-- Production-grade multi-threaded scheduling.
-- Work stealing.
-- Complete asynchronous networking support.
+- A multi-threaded task executor or work stealing.
+- Asynchronous networking or a complete I/O reactor.
 - Asynchronous filesystem operations.
-- Advanced task cancellation and synchronization.
-- Runtime performance optimization.
+- A blocking thread pool.
 - Full compatibility with the standard Rust async ecosystem.
+- Production-grade cancellation, error handling, or performance.
 
-These may be explored in future iterations.
-
-## Core Concepts
-
-The project focuses on understanding the following concepts:
-
-| Concept     | Description                                               |
-| ----------- | --------------------------------------------------------- |
-| `Future`    | Represents an asynchronous computation.                   |
-| `Poll`      | Indicates whether a future is pending or completed.       |
-| `Waker`     | Notifies the executor that a task should be polled again. |
-| Executor    | Drives asynchronous tasks by polling their futures.       |
-| Task        | Owns a future and its scheduling state.                   |
-| Scheduler   | Determines which tasks should be executed.                |
-| Ready Queue | Stores tasks that are ready to be polled.                 |
-| Timer       | Tracks deadlines and wakes suspended tasks.               |
-| Reactor     | Monitors external events, particularly I/O readiness.     |
+These are possible areas for later exploration, not promises about the project's scope.
 
 ## Architecture
 
-The initial runtime follows a single-threaded executor architecture.
+The runtime currently has three main pieces:
 
 ```text
-                  User Application
-                         |
-                         v
-                   Runtime API
-                  /          \
-             block_on()     spawn()
-                  |            |
-                  v            v
-               Executor <------+
-                  |
-                  v
-             Ready Queue
-                  |
-                  v
-               Task
-                  |
-                  v
-             Future::poll()
-                  |
-             +----+----+
-             |         |
-           Ready     Pending
-             |         |
-             v         v
-         Completed   Waiting
-                       |
-                       v
-                    Waker
-                       |
-                       v
-                  Ready Queue
+                 User application
+                        |
+                        v
+                     Runtime
+                  /     |      \
+                 /      |       \
+                v       v        v
+           Executor  Runtime   Timer
+                      Handle   thread
+              |         |         |
+              v         |         v
+          Ready queue   |    Deadline heap
+              |         |         |
+              v         |         v
+             Task <-----+      Waker
+              |
+              v
+         Future::poll()
+           /       \
+        Ready     Pending
+          |          |
+          v          v
+      Completed   Suspended
+                     |
+                     v
+              Waker schedules
+               task for poll
 ```
 
 ### Runtime
 
-Provides the public interface for interacting with the runtime.
+Owns and coordinates the runtime components:
 
-Expected responsibilities:
+- Creates the executor and timer.
+- Provides a handle for spawning tasks.
+- Drives a top-level future through `block_on()`.
+- Starts and shuts down the timer worker as part of `block_on()`.
 
-- Initialize the executor.
-- Execute a top-level future.
-- Spawn asynchronous tasks.
-- Manage runtime components.
+`block_on()` consumes the runtime. The current lifecycle is intentionally one-shot.
 
 ### Executor
 
-Responsible for driving asynchronous execution.
+Drives asynchronous execution:
 
-Expected responsibilities:
+- Receives scheduled tasks.
+- Polls task futures.
+- Handles tasks that complete.
+- Waits for more scheduled work when the ready queue is empty.
 
-- Receive scheduled tasks.
-- Poll task futures.
-- Handle completed tasks.
-- Wait for new scheduling notifications when no tasks are ready.
+The executor itself runs on the thread that calls `block_on()`. It does not continuously poll tasks that returned `Poll::Pending`; those tasks must be woken and scheduled again.
 
-### Task
+### Task and scheduling
 
-Represents an independently scheduled asynchronous computation.
+A task owns an asynchronous computation and provides the scheduling mechanism used by its `Waker`.
 
-A task owns its future and provides the mechanism through which the executor can poll it.
+When a future returns `Poll::Pending`, its task is not discarded. It remains suspended until an event wakes it. The Waker schedules the task so the executor can poll it again.
 
-Expected responsibilities:
-
-- Store the future.
-- Track task execution state.
-- Provide a `Waker`.
-- Notify the scheduler when execution should resume.
-
-### Scheduler
-
-Manages task scheduling.
-
-The initial implementation uses a ready queue to coordinate which tasks should be polled.
-
-Tasks returning `Poll::Pending` are not continuously polled. They must be scheduled again when an event makes progress possible.
+The runtime handle allows code running inside the runtime to spawn additional tasks.
 
 ### Timer
 
-Provides asynchronous time-based operations.
+The timer provides asynchronous deadline-based waiting:
 
-Expected behavior:
+1. A sleeping future registers its deadline and Waker.
+2. The timer stores the entry in a deadline-ordered heap.
+3. The executor remains free to poll other ready tasks.
+4. The timer worker waits until the next deadline or until the timer state changes.
+5. When a deadline expires, the timer removes the entry and wakes its task.
 
-1. Register a deadline.
-2. Store the corresponding task's `Waker`.
-3. Allow the executor to continue executing other tasks.
-4. Wake the task when its deadline expires.
+The timer worker does not poll or execute futures. It only wakes tasks; the executor remains responsible for polling them.
 
-The timer must not block the executor while waiting.
+### Reactor and I/O
 
-### Reactor (Exploratory)
+There is no I/O reactor yet. A reactor would monitor operating-system events such as socket readiness and wake tasks when those events occur.
 
-A future component responsible for monitoring external events such as socket readiness.
+Linux `epoll` and the way Tokio uses Mio are useful topics when exploring this part of runtime architecture.
 
-The initial project focuses on understanding the reactor pattern and operating system interfaces such as Linux `epoll`, rather than implementing a complete networking stack.
+## API example
 
-## Public API
-
-The intended API is:
+The following illustrates the current runtime model. The timer is obtained from the runtime and shared with sleeping futures.
 
 ```rust
-use rasync::{Runtime, sleep, yield_now};
-use std::time::Duration;
+use std::{ sync::Arc, time::Duration };
+
+use rasync::{ runtime::{ Runtime, sleep, yield_now }, wait };
 
 fn main() {
-    let runtime = Runtime::new();
+    let rt = Runtime::new();
 
-    runtime.block_on(async {
-        runtime.spawn(async {
-            println!("Task A started");
+    let handle = Arc::new(rt.handle());
 
-            sleep(Duration::from_secs(3)).await;
+    let timer_cloned = rt.timer().clone();
 
-            println!("Task A finished");
+    rt.block_on(async move {
+        sleep(Duration::from_secs(1), timer_cloned.clone()).await;
+
+        let timer_clone = timer_cloned.clone();
+        let t1 = handle.spawn(async move {
+            println!("Start expensive");
+
+            wait(Duration::from_secs(3));
+            println!("Done expensive 1");
+
+            yield_now().await;
+
+            sleep(Duration::from_secs(1), timer_clone.clone()).await;
+            println!("Done async expensive 2");
+            sleep(Duration::from_secs(1), timer_clone.clone()).await;
+
+            println!("End expensive");
         });
 
-        runtime.spawn(async {
-            for i in 0..5 {
-                println!("Task B: {i}");
-                yield_now().await;
-            }
+        let timer_clone2 = timer_cloned.clone();
+
+        let t2 = handle.spawn(async move {
+            println!("Start cheap");
+
+            sleep(Duration::from_millis(1), timer_clone2.clone()).await;
+
+            println!("End cheap");
         });
+
+        t1.await;
+        t2.await;
     });
 }
+
 ```
 
-This API is a design target and may evolve during implementation.
+The exact public API may evolve as the runtime's ownership and ergonomics are refined.
 
-### Core Features
+## Current capabilities
 
-| Feature        | Description                                            | Priority |
-| -------------- | ------------------------------------------------------ | -------- |
-| `block_on()`   | Execute a future until completion.                     | Required |
-| `spawn()`      | Spawn independent asynchronous tasks.                  | Required |
-| Custom `Waker` | Notify the executor when tasks need polling.           | Required |
-| Ready Queue    | Manage executable tasks.                               | Required |
-| `yield_now()`  | Cooperatively yield execution.                         | Required |
-| `sleep()`      | Suspend a task until a deadline.                       | Required |
-| Task Lifecycle | Track creation, scheduling, suspension and completion. | Required |
-| Panic Handling | Handle task panics without corrupting the executor.    | Basic    |
-| Blocking Pool  | Isolate blocking operations.                           | Optional |
-| Async TCP      | Explore asynchronous networking.                       | Stretch  |
+| Component       | Current role                                             |
+| --------------- | -------------------------------------------------------- |
+| `Runtime`       | Owns the executor and timer; drives the top-level future |
+| `RuntimeHandle` | Allows tasks to spawn other tasks                        |
+| `Executor`      | Polls scheduled tasks on the `block_on()` thread         |
+| `Task`          | Owns a future and its scheduling state                   |
+| `Waker`         | Schedules a task to be polled again                      |
+| Ready queue     | Holds tasks ready for polling                            |
+| `yield_now()`   | Yields so other ready tasks can run                      |
+| `sleep()`       | Suspends a task until its deadline                       |
+| Timer worker    | Tracks deadlines and wakes sleeping tasks                |
 
-## Development Roadmap
+## Design philosophy
 
-The initial development target is seven days.
+`rasync` is an educational implementation, not an abstraction exercise.
 
-### Day 1 — Future Execution Model
+Every component should exist because it solves a specific runtime problem. Prefer understanding the underlying mechanisms over introducing abstractions prematurely. Keep the implementation small, explicit, and testable.
 
-**Objective:** Understand and implement the fundamental Future execution mechanism.
+When possible, implement a simplified version first, understand its limitations, and then compare it with the corresponding production implementation in Tokio or Node.js.
 
-- Study `Future`, `Poll`, `Context` and `Waker`.
-- Understand async state machines.
-- Implement a minimal `block_on()`.
-- Manually poll a future until completion.
-- Understand pinning and `Unpin`.
+The central question behind the project is:
 
-**Deliverable:** A minimal executor capable of running a future to completion.
+> How does an asynchronous runtime turn suspended computations into executable work, coordinate their execution, and interact with the operating system without unnecessarily blocking threads?
 
-### Day 2 — Executor and Task Scheduling
+## Learning resources
 
-**Objective:** Execute multiple futures on a single OS thread.
-
-- Implement the task abstraction.
-- Implement a ready queue.
-- Implement a custom Waker using `std::task::Wake`.
-- Implement the executor polling loop.
-- Handle task completion.
-
-**Deliverable:** Multiple asynchronous tasks executing on one OS thread.
-
-### Day 3 — Task Spawning and Cooperative Scheduling
-
-**Objective:** Support independently spawned tasks.
-
-- Implement `spawn()`.
-- Implement task lifecycle management.
-- Implement `yield_now()`.
-- Understand cooperative scheduling.
-- Explore task state transitions.
-
-**Deliverable:** Multiple spawned tasks cooperating through the executor.
-
-### Day 4 — Asynchronous Timers
-
-**Objective:** Implement non-blocking time-based operations.
-
-- Understand timer registration and deadlines.
-- Store Wakers for suspended tasks.
-- Implement a timer service.
-- Implement `sleep()`.
-- Wake tasks when their deadlines expire.
-
-**Deliverable:** A sleeping task does not prevent other tasks from executing.
-
-### Day 5 — Operating System I/O and Reactors
-
-**Objective:** Understand how asynchronous runtimes interact with operating systems.
-
-- Understand blocking versus non-blocking I/O.
-- Study the reactor pattern.
-- Explore Linux `epoll`.
-- Understand I/O readiness notifications.
-- Explore how Tokio uses Mio.
-- Understand blocking thread pools.
-
-**Deliverable:** A technical design for integrating asynchronous I/O into `rasync`.
-
-### Day 6 — Tokio and Node.js Architecture
-
-**Objective:** Understand how mature asynchronous runtimes solve similar problems.
-
-Study Tokio:
-
-- Executor and scheduler.
-- Multi-threaded runtime.
-- Work stealing.
-- I/O driver.
-- Timer driver.
-- Blocking thread pool.
-
-Study Node.js:
-
-- V8 and libuv.
-- Event loop.
-- Event loop phases.
-- Callback queues.
-- Microtasks and Promise scheduling.
-- `process.nextTick()`.
-- Worker threads.
-
-**Deliverable:** Architectural comparison between `rasync`, Tokio and Node.js.
-
-### Day 7 — Integration and Testing
-
-**Objective:** Integrate the components and verify the runtime's behavior.
-
-- Complete the public API.
-- Test concurrent task execution.
-- Test timer wakeups.
-- Test cooperative yielding.
-- Test task completion and panic handling.
-- Verify that the executor does not busy-spin.
-- Document architectural decisions and limitations.
-
-**Deliverable:** A working minimal async runtime and technical documentation.
-
-## Acceptance Criteria
-
-The initial implementation is considered successful when:
-
-- [ ] A future can be executed using `block_on()`.
-- [ ] Multiple futures can be scheduled on one OS thread.
-- [ ] Tasks can be spawned independently.
-- [ ] The executor polls only scheduled tasks.
-- [ ] A future can return `Poll::Pending` and resume through a Waker.
-- [ ] Tasks can cooperatively yield execution.
-- [ ] An asynchronous timer can suspend and resume tasks.
-- [ ] A waiting task does not block other ready tasks.
-- [ ] Completed tasks are not polled again.
-- [ ] A task panic does not silently corrupt the executor.
-- [ ] The executor does not busy-spin when no tasks are ready.
-
-## Learning Resources
-
-### Rust Async
+### Rust async
 
 - [The Rust Programming Language — Asynchronous Programming](https://doc.rust-lang.org/book/ch17-00-async-await.html)
-- [Future Trait](https://doc.rust-lang.org/std/future/trait.Future.html)
+- [Future trait](https://doc.rust-lang.org/std/future/trait.Future.html)
 - [Waker](https://doc.rust-lang.org/std/task/struct.Waker.html)
 - [Pin](https://doc.rust-lang.org/std/pin/struct.Pin.html)
 - [Asynchronous Programming in Rust (Async Book)](https://rust-lang.github.io/async-book/)
 
 ### Tokio
 
-- [Tokio Documentation](https://docs.rs/tokio/latest/tokio/)
-- [Tokio Runtime](https://docs.rs/tokio/latest/tokio/runtime/index.html)
-- [Tokio Task](https://docs.rs/tokio/latest/tokio/task/index.html)
-- [Tokio GitHub Repository](https://github.com/tokio-rs/tokio)
+- [Tokio documentation](https://docs.rs/tokio/latest/tokio/)
+- [Tokio runtime](https://docs.rs/tokio/latest/tokio/runtime/index.html)
+- [Tokio task](https://docs.rs/tokio/latest/tokio/task/index.html)
+- [Tokio repository](https://github.com/tokio-rs/tokio)
 
 ### Node.js
 
-- [Node.js Event Loop](https://nodejs.org/en/learn/asynchronous-work/event-loop-timers-and-nexttick)
-- [Don't Block the Event Loop](https://nodejs.org/en/learn/asynchronous-work/dont-block-the-event-loop)
-- [libuv Documentation](https://docs.libuv.org/en/v1.x/)
+- [Node.js event loop](https://nodejs.org/en/learn/asynchronous-work/event-loop-timers-and-nexttick)
+- [Don't block the event loop](https://nodejs.org/en/learn/asynchronous-work/dont-block-the-event-loop)
+- [libuv documentation](https://docs.libuv.org/en/v1.x/)
 
-### Operating Systems
+### Operating systems
 
 - [Linux epoll](https://man7.org/linux/man-pages/man7/epoll.7.html)
-- [Linux Non-blocking I/O](https://man7.org/linux/man-pages/man2/fcntl.2.html)
-
-## Design Philosophy
-
-`rasync` is an educational implementation, not an abstraction exercise.
-
-Every component should exist because it solves a specific runtime problem.
-
-Prefer understanding the underlying mechanisms over introducing abstractions prematurely. Keep the implementation small, explicit and testable.
-
-When possible, implement a simplified version first, understand its limitations, and then compare it with the corresponding production implementation in Tokio or Node.js.
-
-**The ultimate objective is to understand how an asynchronous runtime turns suspended computations into executable work, coordinates their execution, and interacts with the operating system to make progress without unnecessarily blocking threads.**
+- [Linux non-blocking I/O](https://man7.org/linux/man-pages/man2/fcntl.2.html)
