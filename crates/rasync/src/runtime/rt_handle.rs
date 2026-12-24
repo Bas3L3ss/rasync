@@ -19,9 +19,13 @@ impl RuntimeHandle {
 
         let task = Arc::new(Task::new(future, self.task_sender.clone(), state.clone()));
 
-        self.task_sender.send(task).expect("Task channel disconnected");
+        self.task_sender.send(task.clone()).expect("Task channel disconnected");
 
-        TaskHandle { state }
+        let th = TaskHandle::new(state);
+
+        th.set_task(task.clone());
+
+        th
     }
 
     pub fn sleep(&self, duration: Duration) -> Sleep {
