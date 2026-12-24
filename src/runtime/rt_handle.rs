@@ -1,6 +1,6 @@
 use std::{ sync::{ Arc, mpsc::Sender }, time::Duration };
 
-use crate::runtime::{ Sleep, TaskHandle, Timer, YieldNow, sleep, task::{ SharedState, Task } };
+use crate::runtime::{ Sleep, TaskHandle, Timer, YieldNow, task::{ SharedState, Task } };
 
 #[derive(Clone)]
 pub struct RuntimeHandle {
@@ -29,6 +29,6 @@ impl RuntimeHandle {
     }
 
     pub fn yield_now(&self) -> YieldNow {
-        YieldNow { yielded: false }
+        YieldNow::new()
     }
 }

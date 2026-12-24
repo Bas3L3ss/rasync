@@ -1,9 +1,8 @@
 use std::{ sync::Arc, time::Duration };
-
 use rasync::{ runtime::Runtime, wait };
 
 fn main() {
-    let rt = Arc::new(Runtime::new()); // entry
+    let rt = Arc::new(Runtime::new());
 
     let handle = rt.handle();
 

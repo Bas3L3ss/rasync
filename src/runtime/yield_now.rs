@@ -4,8 +4,10 @@ pub struct YieldNow {
     pub yielded: bool,
 }
 
-pub fn yield_now() -> YieldNow {
-    YieldNow { yielded: false }
+impl YieldNow {
+    pub fn new() -> YieldNow {
+        YieldNow { yielded: false }
+    }
 }
 
 impl Future for YieldNow {
