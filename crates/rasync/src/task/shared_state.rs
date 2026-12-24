@@ -75,6 +75,25 @@ impl<T> SharedState<T> {
         self.status.store(status as u8, Ordering::Release);
     }
 
+    pub fn set_panicked(&self) {
+        {
+            let mut inner = self.inner.lock().unwrap();
+
+            match self.status() {
+                Status::Running | Status::CancelledRequested => {
+                    self.set_status(Status::Panicked);
+                    inner.value = None;
+                }
+
+                _ => {
+                    return;
+                }
+            }
+        }
+
+        self.wake_joiner();
+    }
+
     pub fn cancel(&self) {
         let task = {
             let inner = self.inner.lock().unwrap();

@@ -11,7 +11,7 @@ fn main() {
         let t1 = handle.spawn(async move { println!("cheap") });
 
         let t2 = handle.spawn(async move {
-            handleclone.sleep(Duration::from_secs(22)).await;
+            handleclone.sleep(Duration::from_secs(2)).await;
             42
         });
 

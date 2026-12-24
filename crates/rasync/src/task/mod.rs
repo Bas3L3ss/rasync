@@ -8,6 +8,7 @@ pub mod status;
 pub use status::*;
 
 use std::{
+    panic::{ AssertUnwindSafe, catch_unwind },
     pin::Pin,
     sync::{ Arc, Mutex, atomic::{ AtomicBool, AtomicU8, Ordering }, mpsc::Sender },
     task::{ Context, Poll, Wake, Waker },
@@ -22,6 +23,7 @@ pub struct Task {
     status: Arc<AtomicU8>,
     join_waker: Arc<Mutex<Option<Waker>>>,
     polling: Mutex<()>,
+    on_panic: Box<dyn Fn() + Send + Sync>,
 }
 impl Task {
     pub fn new<F, T>(future: F, tx: Sender<Arc<Task>>, state: Arc<SharedState<T>>) -> Self
@@ -34,6 +36,10 @@ impl Task {
         };
         let future: TaskFuture = Mutex::new(Some(Box::pin(wrapped_future)));
 
+        let panic_state = state.clone();
+        let on_panic = Box::new(move || {
+            panic_state.set_panicked();
+        });
         Self {
             future,
             task_sender: tx,
@@ -41,6 +47,7 @@ impl Task {
             status: state.status.clone(),
             join_waker: state.join_waker(),
             polling: Mutex::new(()),
+            on_panic,
         }
     }
 
@@ -91,18 +98,27 @@ impl Task {
             }
         };
 
-        let result = future.as_mut().poll(ctx);
-
-        if self.is_cancelled_requested() {
-            drop(future);
-            self.set_status(Status::Cancelled);
-            self.wake_joiner();
-            return;
-        }
+        let result = catch_unwind(AssertUnwindSafe(|| { future.as_mut().poll(ctx) }));
 
         match result {
-            Poll::Ready(()) => {}
-            Poll::Pending => {
+            // The future panicked.
+            Err(_) => {
+                drop(future);
+                (self.on_panic)();
+            }
+
+            // Cancellation was requested during polling.
+            Ok(_) if self.is_cancelled_requested() => {
+                drop(future);
+                self.set_status(Status::Cancelled);
+                self.wake_joiner();
+            }
+
+            // The future completed successfully.
+            Ok(Poll::Ready(())) => {}
+
+            // The future is still pending.
+            Ok(Poll::Pending) => {
                 *self.future.lock().unwrap() = Some(future);
             }
         }
