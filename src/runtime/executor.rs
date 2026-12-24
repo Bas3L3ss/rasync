@@ -1,14 +1,14 @@
-use std::{ sync::{ Arc, mpsc::{ Receiver, Sender } }, task::{ Context, Waker } };
+use std::{ sync::{ Arc, Mutex, mpsc::{ Receiver, Sender } }, task::{ Context, Waker } };
 
 use crate::runtime::task::{ SharedState, Task };
 
 pub struct Executor {
-    task_queue: Receiver<Arc<Task>>,
+    task_queue: Mutex<Receiver<Arc<Task>>>,
 }
 
 impl Executor {
     pub fn new(rx: Receiver<Arc<Task>>) -> Self {
-        Self { task_queue: rx }
+        Self { task_queue: Mutex::new(rx) }
     }
 
     pub fn run<F: Future + Send + 'static>(
@@ -26,7 +26,7 @@ impl Executor {
                 return output;
             }
 
-            match self.task_queue.recv() {
+            match self.task_queue.lock().unwrap().recv() {
                 Ok(task) => {
                     let waker = Waker::from(task.clone());
                     let mut ctx = Context::from_waker(&waker);

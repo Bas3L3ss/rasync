@@ -10,11 +10,13 @@ pub struct Sleep {
     timer: Arc<Timer>,
 }
 
-pub fn sleep(duration: Duration, timer: Arc<Timer>) -> Sleep {
-    Sleep {
-        id: Uuid::new_v4(),
-        deadline: Instant::now() + duration,
-        timer,
+impl Sleep {
+    pub fn new(timer: Arc<Timer>, duration: Duration) -> Self {
+        Sleep {
+            id: Uuid::new_v4(),
+            deadline: Instant::now() + duration,
+            timer,
+        }
     }
 }
 

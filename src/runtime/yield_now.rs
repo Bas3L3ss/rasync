@@ -1,7 +1,7 @@
 use std::{ future::Future, pin::Pin, task::{ Context, Poll } };
 
 pub struct YieldNow {
-    yielded: bool,
+    pub yielded: bool,
 }
 
 pub fn yield_now() -> YieldNow {

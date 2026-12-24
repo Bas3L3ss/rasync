@@ -9,15 +9,18 @@ pub use sleep::*;
 pub mod yield_now;
 pub use yield_now::*;
 
-pub mod handles;
-pub use handles::*;
+pub mod task_handle;
+pub use task_handle::*;
 
 pub mod timer;
 pub use timer::*;
 
-use std::{ sync::{ Arc, mpsc::{ Sender, channel } }, thread, time::{ Duration } };
+pub mod rt_handle;
+pub use rt_handle::*;
 
-use crate::runtime::task::Task;
+use std::{ sync::{ Arc, mpsc::{ Sender, channel } }, thread };
+
+use crate::runtime::task::{ Task };
 
 pub struct Runtime {
     executor: Executor,
@@ -35,17 +38,8 @@ impl Runtime {
             timer: Arc::new(Timer::new()),
         }
     }
-    pub fn handle(&self) -> RuntimeHandle {
-        RuntimeHandle {
-            task_sender: self.task_sender.clone(),
-        }
-    }
 
-    pub fn timer(&self) -> Arc<Timer> {
-        self.timer.clone()
-    }
-
-    pub fn block_on<F: Future + Send + 'static>(self, future: F) -> F::Output
+    pub fn block_on<F: Future + Send + 'static>(&self, future: F) -> F::Output
         where F::Output: Send + 'static
     {
         let timer_cloned = self.timer.clone();
@@ -63,7 +57,7 @@ impl Runtime {
         out
     }
 
-    pub fn sleep(&self, duration: Duration) -> Sleep {
-        sleep(duration, self.timer.clone())
+    pub fn handle(&self) -> RuntimeHandle {
+        RuntimeHandle::new(self.task_sender.clone(), self.timer.clone())
     }
 }
